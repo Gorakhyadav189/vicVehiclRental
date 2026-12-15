@@ -3,10 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Models\Booking;
+use App\Models\Coupon;
+use App\Models\Maintenance;
 use App\Models\Vehicle;
+use App\Mail\BookingConfirmationMail;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Carbon\Carbon;
+use Illuminate\Validation\ValidationException;
 
 class BookingController extends Controller
 {
@@ -23,7 +29,7 @@ class BookingController extends Controller
             |--------------------------------------------------------------------------
             */
 
-        $request->validate([
+        $validated = $request->validate([
 
             'vehicle_id' => 'required|exists:vehicles,id',
 
@@ -33,176 +39,155 @@ class BookingController extends Controller
 
             'pickup_date' => 'required|date',
 
-            'drop_date' => 'required|date|after_or_equal:pickup_date',
+            'drop_date' => 'required|date|after:pickup_date',
 
             'passengers' => 'required|integer|min:1',
 
+            'coupon_code' => 'nullable|string|max:50',
+
         ]);
 
+        $couponCode = strtoupper(trim((string) ($validated['coupon_code'] ?? '')));
+        $couponCode = $couponCode === '' ? null : $couponCode;
 
-        /*
-        |--------------------------------------------------------------------------
-        | Get Vehicle
-        |--------------------------------------------------------------------------
-        */
+        $booking = DB::transaction(function () use ($validated, $couponCode) {
+            $vehicle = Vehicle::query()
+                ->whereKey($validated['vehicle_id'])
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        $vehicle = Vehicle::findOrFail(
-            $request->vehicle_id
-        );
+            $overlappingBooking = Booking::query()
+                ->where('vehicle_id', $vehicle->id)
+                ->whereIn('status', ['pending', 'confirmed', 'active'])
+                ->where('pickup_date', '<', $validated['drop_date'])
+                ->where('drop_date', '>', $validated['pickup_date'])
+                ->exists();
 
+            $overlappingMaintenance = Maintenance::query()
+                ->where('vehicle_id', $vehicle->id)
+                ->whereIn('status', ['scheduled', 'in_progress'])
+                ->whereDate('start_date', '<=', $validated['drop_date'])
+                ->where(function ($dates) use ($validated): void {
+                    $dates
+                        ->whereNull('completion_date')
+                        ->orWhereDate(
+                            'completion_date',
+                            '>=',
+                            $validated['pickup_date']
+                        );
+                })
+                ->exists();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Check Vehicle Availability
-        |--------------------------------------------------------------------------
-        |
-        | Existing booking overlaps when:
-        |
-        | existing pickup < new drop
-        | AND
-        | existing drop > new pickup
-        |
-        */
+            if ($overlappingBooking || $overlappingMaintenance) {
+                return null;
+            }
 
-        $overlappingBooking = Booking::where(
-            'vehicle_id',
-            $vehicle->id
-        )
+            $pickupDate = Carbon::parse($validated['pickup_date']);
+            $dropDate = Carbon::parse($validated['drop_date']);
+            $totalDays = max(1, $pickupDate->diffInDays($dropDate));
+            $subtotal = round((float) $vehicle->price_per_day * $totalDays, 2);
+            $discountAmount = 0.0;
 
-            ->whereIn('status', [
-                'pending',
-                'confirmed',
-                'active'
-            ])
+            if ($couponCode !== null) {
+                $coupon = Coupon::query()
+                    ->where('code', $couponCode)
+                    ->lockForUpdate()
+                    ->first();
 
-            ->where(function ($query) use ($request) {
+                if (!$coupon) {
+                    throw ValidationException::withMessages([
+                        'coupon_code' => 'The coupon code is invalid.',
+                    ]);
+                }
 
-                $query->where(
-                    'pickup_date',
-                    '<',
-                    $request->drop_date
-                )
+                $now = now();
 
-                    ->where(
-                        'drop_date',
-                        '>',
-                        $request->pickup_date
+                if (
+                    !$coupon->is_active ||
+                    ($coupon->starts_at && $coupon->starts_at->gt($now)) ||
+                    ($coupon->expires_at && $coupon->expires_at->lt($now))
+                ) {
+                    throw ValidationException::withMessages([
+                        'coupon_code' => 'This coupon is not currently active.',
+                    ]);
+                }
+
+                if (
+                    $coupon->usage_limit !== null &&
+                    $coupon->used_count >= $coupon->usage_limit
+                ) {
+                    throw ValidationException::withMessages([
+                        'coupon_code' => 'This coupon has reached its usage limit.',
+                    ]);
+                }
+
+                if ($subtotal < (float) $coupon->min_amount) {
+                    throw ValidationException::withMessages([
+                        'coupon_code' => "The booking total does not meet this coupon's minimum amount.",
+                    ]);
+                }
+
+                $discountAmount = $coupon->type === 'percent'
+                    ? round($subtotal * (float) $coupon->value / 100, 2)
+                    : min($subtotal, (float) $coupon->value);
+
+                if ($coupon->max_discount !== null) {
+                    $discountAmount = min(
+                        $discountAmount,
+                        (float) $coupon->max_discount
                     );
+                }
 
-            })
+                $discountAmount = min(round($discountAmount, 2), $subtotal);
 
-            ->first();
+                $coupon->increment('used_count');
+            }
 
+            $totalAmount = round($subtotal - $discountAmount, 2);
+            $isFullyDiscounted = $totalAmount <= 0;
 
-        /*
-        |--------------------------------------------------------------------------
-        | Vehicle Already Booked
-        |--------------------------------------------------------------------------
-        */
+            $bookingData = [
+                'booking_number' => 'BK-' . strtoupper(uniqid()),
+                'user_id' => Auth::id(),
+                'vehicle_id' => $vehicle->id,
+                'pickup_location' => $validated['pickup_location'],
+                'drop_location' => $validated['drop_location'],
+                'pickup_date' => $validated['pickup_date'],
+                'drop_date' => $validated['drop_date'],
+                'price_per_day' => $vehicle->price_per_day,
+                'total_days' => $totalDays,
+                'total_amount' => $totalAmount,
+                'discount_amount' => $discountAmount,
+                'coupon_code' => $couponCode,
+                'payment_status' => $isFullyDiscounted ? 'paid' : 'pending',
+                'status' => $isFullyDiscounted ? 'confirmed' : 'pending',
+                'notes' => 'Passengers: ' . $validated['passengers'],
+            ];
 
-        if ($overlappingBooking) {
+            if ($isFullyDiscounted) {
+                $bookingData['paid_at'] = now();
+            }
 
+            return Booking::query()->create($bookingData);
+        });
+
+        if ($booking === null) {
             return back()
                 ->withInput()
                 ->with(
                     'error',
                     'This vehicle is not available for the selected dates. Please choose different dates.'
                 );
-
         }
 
+        if ($booking->payment_status === 'paid') {
+            $booking->load('customer');
 
-        /*
-        |--------------------------------------------------------------------------
-        | Calculate Rental Days
-        |--------------------------------------------------------------------------
-        */
-
-        $pickupDate = Carbon::parse(
-            $request->pickup_date
-        );
-
-        $dropDate = Carbon::parse(
-            $request->drop_date
-        );
-
-
-        $totalDays = $pickupDate->diffInDays(
-            $dropDate
-        );
-
-
-        /*
-        |--------------------------------------------------------------------------
-        | Minimum 1 Day
-        |--------------------------------------------------------------------------
-        */
-
-        if ($totalDays < 1) {
-
-            $totalDays = 1;
-
+            if ($booking->customer) {
+                Mail::to($booking->customer->email)
+                    ->queue(new BookingConfirmationMail($booking));
+            }
         }
-
-
-        /*
-        |--------------------------------------------------------------------------
-        | Calculate Total Amount
-        |--------------------------------------------------------------------------
-        */
-
-        $totalAmount =
-            $vehicle->price_per_day * $totalDays;
-
-
-        /*
-        |--------------------------------------------------------------------------
-        | Create Booking
-        |--------------------------------------------------------------------------
-        */
-
-        $booking = Booking::create([
-
-            'booking_number' =>
-                'BK-' . strtoupper(uniqid()),
-
-            'user_id' =>
-                Auth::id(),
-
-            'vehicle_id' =>
-                $vehicle->id,
-
-            'pickup_location' =>
-                $request->pickup_location,
-
-            'drop_location' =>
-                $request->drop_location,
-
-            'pickup_date' =>
-                $request->pickup_date,
-
-            'drop_date' =>
-                $request->drop_date,
-
-            'price_per_day' =>
-                $vehicle->price_per_day,
-
-            'total_days' =>
-                $totalDays,
-
-            'total_amount' =>
-                $totalAmount,
-
-            'payment_status' =>
-                'pending',
-
-            'status' =>
-                'pending',
-
-            'notes' =>
-                'Passengers: ' . $request->passengers,
-
-        ]);
 
 
         /*

@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use App\Models\User;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 
 class ProfileController extends Controller
@@ -13,7 +13,7 @@ class ProfileController extends Controller
      */
     public function index(Request $request, $id)
     {
-        $user = User::findOrFail($id);
+        $user = Auth::user();
 
         return view('edit', compact('user'));
     }
@@ -48,7 +48,7 @@ class ProfileController extends Controller
         |--------------------------------------------------------------------------
         */
 
-        $user = User::findOrFail($id);
+        $user = Auth::user();
 
 
         /*

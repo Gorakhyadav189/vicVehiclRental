@@ -618,13 +618,32 @@
                 <div class="price-row total">
 
                     <span>
-                        Total Amount
+                        Subtotal
                     </span>
 
                     <strong>
-                        ₹{{ number_format($booking->total_amount, 2) }}
+                        ₹{{ number_format($booking->total_amount + $booking->discount_amount, 2) }}
                     </strong>
 
+                </div>
+
+                @if($booking->coupon_code)
+                    <div class="price-row">
+                        <span>Coupon applied</span>
+                        <strong>{{ $booking->coupon_code }}</strong>
+                    </div>
+                @endif
+
+                @if($booking->discount_amount > 0)
+                    <div class="price-row">
+                        <span>Discount</span>
+                        <strong>-₹{{ number_format($booking->discount_amount, 2) }}</strong>
+                    </div>
+                @endif
+
+                <div class="price-row total">
+                    <span>Total Amount</span>
+                    <strong>₹{{ number_format($booking->total_amount, 2) }}</strong>
                 </div>
 
             </div>
@@ -756,7 +775,12 @@
 
                 @endif
 
-                @if( $booking->payment_status === 'paid' &&  $booking->stripe_refund_id === null && $booking->status !== 'cancelled')
+                @if(
+                    $booking->payment_status === 'paid' &&
+                    $booking->stripe_payment_intent_id !== null &&
+                    $booking->stripe_refund_id === null &&
+                    $booking->status !== 'cancelled'
+                )
 
                             
                 <form action="{{ route('booking.refund', $booking->id) }}" method="POST" onsubmit="return confirm('Are you sure you want to request a refund?');">

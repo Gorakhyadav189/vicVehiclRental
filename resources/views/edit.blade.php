@@ -531,7 +531,7 @@
                     {{-- File upload requires multipart/form-data --}}
 
                     <form
-                        action="{{ route('profile.update', ['id' => $user->id]) }}"
+                        action="{{ route('profile.update', ['id' => Auth::id()]) }}"
                         method="POST"
                         enctype="multipart/form-data"
                     >

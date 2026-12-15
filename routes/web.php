@@ -1,21 +1,23 @@
 <?php
 use Illuminate\Support\Facades\Route;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Auth;
 use App\Http\Controllers\Admin\ReportController;
+use App\Http\Controllers\Admin\CouponController;
+use App\Http\Controllers\Admin\ReviewController as AdminReviewController;
 
 use App\Models\Vehicle;
-use App\Models\Booking;
 
 use App\Http\Controllers\authController;
-use App\Http\Controllers\Carcontroller;
+use App\Http\Controllers\CarController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\StripeWebhookController;
 
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\RefundController;
+use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\Admin\MaintenanceController;
 // Admin Controllers
 use App\Http\Controllers\Admin\DashboardController;
@@ -25,8 +27,6 @@ use App\Http\Controllers\Admin\VehicleCategoryController;
 use App\Http\Controllers\Admin\BookingController as AdminBookingController;
 use App\Http\Controllers\Admin\PaymentController as AdminPaymentController;
 
-use App\Mail\TestMail;
-use App\Mail\BookingConfirmationMail;
 /*
 |--------------------------------------------------------------------------
 | Public Routes
@@ -154,24 +154,54 @@ Route::post('/register', [
     'register'
 ]);
 
+Route::get(
+    '/forgot-password',
+    [authController::class, 'showForgotPasswordForm']
+)->middleware('guest')->name('password.request');
+
+Route::post(
+    '/forgot-password',
+    [authController::class, 'sendPasswordResetLink']
+)->middleware('guest')->name('password.email');
+
+Route::get(
+    '/reset-password/{token}',
+    [authController::class, 'showResetPasswordForm']
+)->middleware('guest')->name('password.reset');
+
+Route::post(
+    '/reset-password',
+    [authController::class, 'resetPassword']
+)->middleware('guest')->name('password.update');
+
+Route::get(
+    '/email/verify',
+    [authController::class, 'verificationNotice']
+)->middleware('auth')->name('verification.notice');
+
+Route::get(
+    '/email/verify/{id}/{hash}',
+    [authController::class, 'verifyEmail']
+)->middleware(['auth', 'signed', 'throttle:6,1'])
+    ->name('verification.verify');
+
+Route::post(
+    '/email/verification-notification',
+    [authController::class, 'resendVerification']
+)->middleware(['auth', 'throttle:6,1'])
+    ->name('verification.send');
+
+Route::post(
+    '/stripe/webhook',
+    [StripeWebhookController::class, 'handle']
+)->name('stripe.webhook');
+
 
 /*
 |--------------------------------------------------------------------------
 | Profile
 |--------------------------------------------------------------------------
 */
-
-
-Route::get(
-    '/profile/{id}',
-    [ProfileController::class, 'index']
-)->name('profile');
-
-
-Route::put(
-    '/profile/{id}',
-    [ProfileController::class, 'update']
-)->name('profile.update');
 
 
 /*
@@ -183,13 +213,17 @@ Route::put(
 
 Route::get(
     '/cars',
-    [Carcontroller::class, 'index']
+    [CarController::class, 'index']
 )->name('cars.index');
 
+Route::get(
+    '/cars/{id}/unavailable-dates',
+    [CarController::class, 'unavailableDates']
+)->name('cars.unavailable-dates');
 
 Route::get(
     '/cars/{id}',
-    [Carcontroller::class, 'show']
+    [CarController::class, 'show']
 )->name('cars.show');
 
 
@@ -205,6 +239,22 @@ Route::get(
 
 Route::middleware('auth')->group(function () {
 
+    Route::get(
+        '/profile/{id}',
+        [ProfileController::class, 'index']
+    )->name('profile');
+
+    Route::put(
+        '/profile/{id}',
+        [ProfileController::class, 'update']
+    )->name('profile.update');
+
+    Route::post(
+        '/cars/{vehicle}/reviews',
+        [ReviewController::class, 'store']
+    )->name('reviews.store');
+
+    Route::middleware('verified')->group(function () {
 
     /*
     |--------------------------------------------------------------------------
@@ -242,14 +292,10 @@ Route::middleware('auth')->group(function () {
         [BookingController::class, 'history']
     )->name('rental.history');
 
-    Route::middleware('auth')->group(function () {
-
-        Route::get(
-            '/payment-history',
-            [BookingController::class, 'paymentHistory']
-        )->name('payment.history');
-
-    });
+    Route::get(
+        '/payment-history',
+        [BookingController::class, 'paymentHistory']
+    )->name('payment.history');
     /*
     |--------------------------------------------------------------------------
     | Payment Checkout
@@ -285,23 +331,18 @@ Route::middleware('auth')->group(function () {
         [PaymentController::class, 'cancel']
     )->name('payment.cancel');
 
-    Route::middleware('auth')->group(function () {
+    Route::get(
+        '/invoice/{booking}',
+        [InvoiceController::class, 'show']
+    )->name('invoice.show');
 
-        Route::get(
-            '/invoice/{booking}',
-            [InvoiceController::class, 'show']
-        )->name('invoice.show');
-
-    });
-
-    Route::middleware('auth')->group(function () {
-
-        Route::post(
-            '/booking/{booking}/refund',
-            [RefundController::class, 'refund']
-        )->name('booking.refund');
+    Route::post(
+        '/booking/{booking}/refund',
+        [RefundController::class, 'refund']
+    )->name('booking.refund');
 
     });
+
     /*
     |--------------------------------------------------------------------------
     | Logout
@@ -399,6 +440,26 @@ Route::prefix('admin')
             VehicleCategoryController::class
         )->names('admin.categories');
 
+        Route::resource(
+            'coupons',
+            CouponController::class
+        )->except('show')->names('admin.coupons');
+
+        Route::get(
+            '/reviews',
+            [AdminReviewController::class, 'index']
+        )->name('admin.reviews.index');
+
+        Route::patch(
+            '/reviews/{review}/approve',
+            [AdminReviewController::class, 'approve']
+        )->name('admin.reviews.approve');
+
+        Route::delete(
+            '/reviews/{review}',
+            [AdminReviewController::class, 'destroy']
+        )->name('admin.reviews.destroy');
+
 
         /*
         |--------------------------------------------------------------------------
@@ -442,50 +503,3 @@ Route::prefix('admin')
         )->names('admin.maintenances');
 
     });
-
-/*
-|--------------------------------------------------------------------------
-| Test Mail
-|--------------------------------------------------------------------------
-*/
-
-Route::get('/test-mail', function () {
-
-    Mail::to('gorakhyadav103@gmail.com')
-        ->send(new TestMail());
-
-    return 'Test email sent successfully!';
-
-});
-
-
-/*
-|--------------------------------------------------------------------------
-| Test Booking Mail
-|--------------------------------------------------------------------------
-*/
-
-Route::get('/test-booking-mail', function () {
-
-    $booking = Booking::with([
-        'customer',
-        'vehicle'
-    ])->first();
-
-
-    if (!$booking) {
-
-        return 'No booking found in database.';
-
-    }
-
-
-    Mail::to($booking->customer->email)
-        ->send(
-            new BookingConfirmationMail($booking)
-        );
-
-
-    return 'Booking confirmation email sent!';
-
-});

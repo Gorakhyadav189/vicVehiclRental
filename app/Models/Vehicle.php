@@ -3,9 +3,13 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+
 class Vehicle extends Model
 {
+    use HasFactory;
+
     protected $fillable = [
         'vehicle_name',
         'brand',
@@ -22,7 +26,17 @@ class Vehicle extends Model
         'description',
     ];
     public function maintenances(): HasMany
-{
-    return $this->hasMany(Maintenance::class);
-}
+    {
+        return $this->hasMany(Maintenance::class);
+    }
+
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(Review::class);
+    }
+
+    public function approvedReviews(): HasMany
+    {
+        return $this->reviews()->where('status', 'approved');
+    }
 }

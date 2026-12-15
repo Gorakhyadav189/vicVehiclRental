@@ -265,6 +265,13 @@
 
                     </div>
 
+                    @if($errors->any())
+                        <div class="auth-message error">
+                            @foreach($errors->all() as $error)
+                                <div>{{ $error }}</div>
+                            @endforeach
+                        </div>
+                    @endif
 
 
                     <!-- Register Form -->

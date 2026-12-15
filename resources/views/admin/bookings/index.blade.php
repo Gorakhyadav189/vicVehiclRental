@@ -887,6 +887,12 @@
                                     ₹{{ number_format($booking->total_amount, 2) }}
 
                                 </span>
+                                @if($booking->coupon_code)
+                                    <div class="date-label">
+                                        {{ $booking->coupon_code }}:
+                                        -₹{{ number_format($booking->discount_amount, 2) }}
+                                    </div>
+                                @endif
 
                             </td>
 

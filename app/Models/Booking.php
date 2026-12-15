@@ -3,11 +3,15 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use App\Models\User;
 use App\Models\Vehicle;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Booking extends Model
 {
+    use HasFactory;
+
     protected $fillable = [
 
         'booking_number',
@@ -29,6 +33,10 @@ class Booking extends Model
         'total_days',
 
         'total_amount',
+
+        'discount_amount',
+
+        'coupon_code',
 
         'payment_status',
 
@@ -70,6 +78,8 @@ class Booking extends Model
 
         'total_amount' => 'decimal:2',
 
+        'discount_amount' => 'decimal:2',
+
         'refund_amount' => 'decimal:2',
 
     ];
@@ -100,5 +110,10 @@ class Booking extends Model
         return $this->belongsTo(
             Vehicle::class
         );
+    }
+
+    public function review(): HasOne
+    {
+        return $this->hasOne(Review::class);
     }
 }

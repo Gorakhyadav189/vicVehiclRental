@@ -765,18 +765,37 @@
                 <div class="total-row">
 
                     <span>
-                        Total Amount
+                        Subtotal
                     </span>
 
                     <span>
 
                         ₹{{ number_format(
-                            $booking->total_amount,
+                            $booking->total_amount + $booking->discount_amount,
                             2
                         ) }}
 
                     </span>
 
+                </div>
+
+                @if($booking->coupon_code)
+                    <div class="price-row">
+                        <span>Coupon Code</span>
+                        <span>{{ $booking->coupon_code }}</span>
+                    </div>
+                @endif
+
+                @if($booking->discount_amount > 0)
+                    <div class="price-row">
+                        <span>Discount</span>
+                        <span>-₹{{ number_format($booking->discount_amount, 2) }}</span>
+                    </div>
+                @endif
+
+                <div class="total-row">
+                    <span>Total Amount</span>
+                    <span>₹{{ number_format($booking->total_amount, 2) }}</span>
                 </div>
 
             </div>

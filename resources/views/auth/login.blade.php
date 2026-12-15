@@ -252,6 +252,11 @@
 
             </div>
 
+            @if(session('success') || session('status'))
+                <div class="auth-message success">
+                    {{ session('success') ?? session('status') }}
+                </div>
+            @endif
 
 
             <!-- Login Form -->
@@ -358,7 +363,7 @@
                     </label>
 
 
-                    <a href="#"
+                    <a href="{{ route('password.request') }}"
                        class="forgot">
 
                         Forgot password?

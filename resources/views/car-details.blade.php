@@ -1,5 +1,10 @@
 @include('components.header')
 
+<link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css"
+>
+
 <style>
     * {
         box-sizing: border-box;
@@ -136,6 +141,110 @@
         color: #526071;
 
         margin-bottom: 35px;
+    }
+
+    .reviews-section {
+        border-top: 1px solid #eee;
+        padding-top: 32px;
+        margin-top: 30px;
+    }
+
+    .rating-overview {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 22px;
+        color: #526071;
+    }
+
+    .rating-score {
+        color: #172033;
+        font-size: 28px;
+        font-weight: 700;
+    }
+
+    .rating-stars,
+    .review-stars {
+        color: #f5a623;
+    }
+
+    .review-card {
+        padding: 18px 0;
+        border-top: 1px solid #eee;
+    }
+
+    .review-card-header {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 8px;
+        color: #172033;
+        font-weight: 600;
+    }
+
+    .review-date {
+        color: #8993a2;
+        font-size: 13px;
+        font-weight: 400;
+    }
+
+    .review-comment {
+        margin: 0;
+        color: #526071;
+        line-height: 1.7;
+        white-space: pre-line;
+    }
+
+    .review-form {
+        margin-top: 24px;
+        padding: 20px;
+        border: 1px solid #eee7e2;
+        border-radius: 14px;
+        background: #fbf9f7;
+    }
+
+    .review-form label {
+        display: block;
+        margin: 12px 0 6px;
+        color: #526071;
+        font-weight: 600;
+    }
+
+    .review-form select,
+    .review-form textarea {
+        width: 100%;
+        padding: 11px 12px;
+        border: 1px solid #ddd;
+        border-radius: 8px;
+        font: inherit;
+    }
+
+    .review-submit {
+        margin-top: 14px;
+        border: 0;
+        border-radius: 8px;
+        padding: 11px 18px;
+        background: #f4512a;
+        color: #fff;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .review-flash,
+    .review-errors {
+        margin-bottom: 16px;
+        padding: 12px 14px;
+        border-radius: 8px;
+    }
+
+    .review-flash {
+        background: #eafaf0;
+        color: #15803d;
+    }
+
+    .review-errors {
+        background: #fff0f0;
+        color: #bd2828;
     }
 
 
@@ -445,6 +554,16 @@
 
     .booking-form input:invalid {
         box-shadow: none;
+    }
+
+    .flatpickr-day.selected,
+    .flatpickr-day.startRange,
+    .flatpickr-day.endRange,
+    .flatpickr-day.selected:hover,
+    .flatpickr-day.startRange:hover,
+    .flatpickr-day.endRange:hover {
+        background: #f4512a;
+        border-color: #f4512a;
     }
 
 
@@ -794,6 +913,101 @@
 
             </section>
 
+            <section class="reviews-section">
+                <h2 class="section-title">Customer Reviews</h2>
+
+                @if($car->approvedReviews->isNotEmpty())
+                    <div class="rating-overview">
+                        <span class="rating-score">
+                            {{ number_format($car->approved_reviews_avg_rating, 1) }}
+                        </span>
+                        <div>
+                            <div class="rating-stars" aria-label="Average rating">
+                                @for($star = 1; $star <= 5; $star++)
+                                    <i class="fa-solid fa-star" style="{{ $star <= round($car->approved_reviews_avg_rating) ? '' : 'opacity:.25;' }}"></i>
+                                @endfor
+                            </div>
+                            <div>{{ $car->approvedReviews->count() }} approved {{ $car->approvedReviews->count() === 1 ? 'review' : 'reviews' }}</div>
+                        </div>
+                    </div>
+
+                    @foreach($car->approvedReviews as $review)
+                        <article class="review-card">
+                            <div class="review-card-header">
+                                <span>
+                                    {{ trim(($review->user->first_name ?? '') . ' ' . ($review->user->last_name ?? '')) ?: 'Customer' }}
+                                </span>
+                                <time class="review-date" datetime="{{ $review->created_at->toDateString() }}">
+                                    {{ $review->created_at->format('d M Y') }}
+                                </time>
+                            </div>
+                            <div class="review-stars" aria-label="{{ $review->rating }} out of 5 stars">
+                                @for($star = 1; $star <= 5; $star++)
+                                    <i class="fa-solid fa-star" style="{{ $star <= $review->rating ? '' : 'opacity:.25;' }}"></i>
+                                @endfor
+                            </div>
+                            @if($review->comment)
+                                <p class="review-comment">{{ $review->comment }}</p>
+                            @endif
+                        </article>
+                    @endforeach
+                @else
+                    <p class="overview-text">No approved reviews yet. Be the first to share your experience.</p>
+                @endif
+
+                @if(session('review_success'))
+                    <div class="review-flash">{{ session('review_success') }}</div>
+                @endif
+
+                @if($errors->has('booking_id') || $errors->has('rating') || $errors->has('comment'))
+                    <div class="review-errors">
+                        @foreach(['booking_id', 'rating', 'comment'] as $field)
+                            @foreach($errors->get($field) as $error)
+                                <div>{{ $error }}</div>
+                            @endforeach
+                        @endforeach
+                    </div>
+                @endif
+
+                @auth
+                    @if($eligibleBookings->isNotEmpty())
+                        <form class="review-form" action="{{ route('reviews.store', $car->id) }}" method="POST">
+                            @csrf
+                            <h3 style="margin:0;color:#172033;">Write a review</h3>
+                            <label for="review_booking_id">Completed booking</label>
+                            <select id="review_booking_id" name="booking_id" required>
+                                <option value="">Choose a booking</option>
+                                @foreach($eligibleBookings as $eligibleBooking)
+                                    <option value="{{ $eligibleBooking->id }}" @selected(old('booking_id') == $eligibleBooking->id)>
+                                        {{ $eligibleBooking->booking_number }}
+                                    </option>
+                                @endforeach
+                            </select>
+
+                            <label for="review_rating">Rating</label>
+                            <select id="review_rating" name="rating" required>
+                                <option value="">Choose a rating</option>
+                                @foreach(range(5, 1) as $rating)
+                                    <option value="{{ $rating }}" @selected(old('rating') == $rating)>
+                                        {{ $rating }} {{ $rating === 1 ? 'star' : 'stars' }}
+                                    </option>
+                                @endforeach
+                            </select>
+
+                            <label for="review_comment">Comment (optional)</label>
+                            <textarea id="review_comment" name="comment" rows="4" maxlength="2000">{{ old('comment') }}</textarea>
+                            <button class="review-submit" type="submit">Submit Review</button>
+                        </form>
+                    @else
+                        <p class="review-date">Reviews can be submitted after completing a booking for this vehicle.</p>
+                    @endif
+                @else
+                    <p class="review-date">
+                        <a href="{{ route('login') }}">Sign in</a> to review this vehicle after completing a booking.
+                    </p>
+                @endauth
+            </section>
+
 
             <!-- ================================================= -->
             <!-- FAQ -->
@@ -1107,10 +1321,13 @@
                         </label>
 
                         <input
-                            type="date"
+                            type="text"
                             name="pickup_date"
                             id="pickup_date"
                             value="{{ old('pickup_date') }}"
+                            placeholder="Select pickup date"
+                            autocomplete="off"
+                            readonly
                             required
                         >
 
@@ -1124,16 +1341,33 @@
                         </label>
 
                         <input
-                            type="date"
+                            type="text"
                             name="drop_date"
                             id="return_date"
                             value="{{ old('drop_date') }}"
+                            placeholder="Select return date"
+                            autocomplete="off"
+                            readonly
                             required
                         >
 
                     </div>
 
                 </div>
+
+                <label for="coupon_code">
+                    Coupon Code <span style="font-weight:400;">(optional)</span>
+                </label>
+
+                <input
+                    type="text"
+                    name="coupon_code"
+                    id="coupon_code"
+                    value="{{ old('coupon_code') }}"
+                    placeholder="Enter coupon code"
+                    maxlength="50"
+                    autocomplete="off"
+                >
 
 
                 <!-- AVAILABILITY MESSAGE -->
@@ -1237,6 +1471,7 @@
 
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
 
 <script>
 
@@ -1273,53 +1508,54 @@
     const pricePerDay =
         {{ $car->price_per_day }};
 
+    let unavailableRanges = [];
+    let availabilityLoaded = false;
+    let pickupPicker;
+    let returnPicker;
 
-    /*
-    |--------------------------------------------------------------------------
-    | Today's Date
-    |--------------------------------------------------------------------------
-    */
+    function dateKey(date) {
+        if (typeof date === 'string') {
+            return date;
+        }
 
-    const today =
-        new Date().toISOString().split('T')[0];
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
 
+        return `${date.getFullYear()}-${month}-${day}`;
+    }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Prevent Past Dates
-    |--------------------------------------------------------------------------
-    */
+    const today = dateKey(new Date());
 
-    pickupDate.min = today;
+    function isDateUnavailable(date, ignoreBookingRanges = false) {
+        const key = dateKey(date);
 
-    returnDate.min = today;
-
-
-    /*
-    |--------------------------------------------------------------------------
-    | Update Return Date Minimum
-    |--------------------------------------------------------------------------
-    */
-
-    pickupDate.addEventListener(
-        'change',
-        function () {
-
-            returnDate.min = this.value;
-
-            if (
-                returnDate.value &&
-                returnDate.value < this.value
-            ) {
-
-                returnDate.value = '';
-
+        return unavailableRanges.some((range) => {
+            if (ignoreBookingRanges && range.kind === 'booking') {
+                return false;
             }
 
-            calculatePrice();
+            return key >= range.from && (!range.to || key <= range.to);
+        });
+    }
 
+    function isRentalRangeUnavailable(pickup, drop) {
+        const currentDate = new Date(`${pickup}T00:00:00`);
+        const dropDate = new Date(`${drop}T00:00:00`);
+
+        while (currentDate < dropDate) {
+            if (isDateUnavailable(currentDate)) {
+                return true;
+            }
+
+            currentDate.setDate(currentDate.getDate() + 1);
         }
-    );
+
+        return isDateUnavailable(drop, true);
+    }
+
+    if (bookingButton) {
+        bookingButton.disabled = true;
+    }
 
 
     /*
@@ -1343,7 +1579,7 @@
             availabilityMessage.innerHTML = '';
 
             if (bookingButton) {
-                bookingButton.disabled = false;
+                bookingButton.disabled = !availabilityLoaded;
             }
 
             return;
@@ -1398,6 +1634,22 @@
             return;
         }
 
+        if (isRentalRangeUnavailable(pickupDate.value, returnDate.value)) {
+            priceSummary.style.display = 'none';
+            availabilityMessage.className =
+                'availability-message error';
+            availabilityMessage.innerHTML = `
+                <i class="fa-solid fa-circle-exclamation"></i>
+                These dates overlap an existing booking or maintenance period.
+            `;
+
+            if (bookingButton) {
+                bookingButton.disabled = true;
+            }
+
+            return;
+        }
+
 
         /*
         |--------------------------------------------------------------------------
@@ -1431,38 +1683,96 @@
         |
         */
 
-        availabilityMessage.className =
-            'availability-message success';
-
+        availabilityMessage.className = 'availability-message success';
         availabilityMessage.innerHTML = `
             <i class="fa-solid fa-circle-check"></i>
-            These dates are valid. Vehicle availability will be
-            confirmed when you submit the booking.
+            These dates are available. Availability is checked again when you book.
         `;
 
 
         if (bookingButton) {
-            bookingButton.disabled = false;
+            bookingButton.disabled = !availabilityLoaded;
         }
 
     }
 
 
-    /*
-    |--------------------------------------------------------------------------
-    | Date Change Events
-    |--------------------------------------------------------------------------
-    */
+    function initializeDatePickers() {
+        returnPicker = flatpickr(returnDate, {
+            dateFormat: 'Y-m-d',
+            minDate: pickupDate.value || today,
+            disable: [date => isDateUnavailable(date)],
+            onChange: calculatePrice,
+        });
 
-    pickupDate.addEventListener(
-        'change',
-        calculatePrice
-    );
+        pickupPicker = flatpickr(pickupDate, {
+            dateFormat: 'Y-m-d',
+            minDate: today,
+            disable: [date => isDateUnavailable(date)],
+            onChange: selectedDates => {
+                const selectedPickup = selectedDates[0]
+                    ? dateKey(selectedDates[0])
+                    : null;
 
-    returnDate.addEventListener(
-        'change',
-        calculatePrice
-    );
+                returnPicker.set('minDate', selectedPickup || today);
+
+                if (
+                    selectedPickup &&
+                    returnDate.value &&
+                    returnDate.value <= selectedPickup
+                ) {
+                    returnPicker.clear();
+                }
+
+                calculatePrice();
+            },
+        });
+
+        if (pickupDate.value) {
+            returnPicker.set('minDate', pickupDate.value);
+        }
+
+        if (returnDate.value && returnDate.value <= pickupDate.value) {
+            returnPicker.clear();
+        }
+
+        availabilityLoaded = true;
+        calculatePrice();
+    }
+
+    availabilityMessage.className = 'availability-message warning';
+    availabilityMessage.textContent = 'Checking date availability...';
+
+    fetch(@json(route('cars.unavailable-dates', $car->id)), {
+        headers: {
+            Accept: 'application/json',
+        },
+    })
+        .then(response => {
+            if (!response.ok) {
+                throw new Error('Availability request failed.');
+            }
+
+            return response.json();
+        })
+        .then(data => {
+            if (!Array.isArray(data.unavailable_ranges)) {
+                throw new Error('Availability response is invalid.');
+            }
+
+            unavailableRanges = data.unavailable_ranges;
+            initializeDatePickers();
+        })
+        .catch(error => {
+            console.error('Could not load vehicle date availability.', error);
+            availabilityMessage.className = 'availability-message error';
+            availabilityMessage.textContent =
+                'Unable to load availability. Please refresh the page and try again.';
+
+            if (bookingButton) {
+                bookingButton.disabled = true;
+            }
+        });
 
 
     /*
@@ -1476,6 +1786,15 @@
         bookingForm.addEventListener(
             'submit',
             function (event) {
+
+                if (!availabilityLoaded) {
+                    event.preventDefault();
+                    availabilityMessage.className =
+                        'availability-message error';
+                    availabilityMessage.textContent =
+                        'Date availability is not loaded. Please refresh the page and try again.';
+                    return;
+                }
 
                 if (
                     !pickupDate.value ||
@@ -1511,38 +1830,26 @@
                     `;
 
                     return;
+
+                }
+
+                if (
+                    isRentalRangeUnavailable(
+                        pickupDate.value,
+                        returnDate.value
+                    )
+                ) {
+                    event.preventDefault();
+                    availabilityMessage.className =
+                        'availability-message error';
+                    availabilityMessage.textContent =
+                        'These dates overlap an existing booking or maintenance period.';
                 }
 
             }
         );
 
     }
-
-
-    /*
-    |--------------------------------------------------------------------------
-    | Calculate Existing Old Values
-    |--------------------------------------------------------------------------
-    */
-
-    document.addEventListener(
-        'DOMContentLoaded',
-        function () {
-
-            if (
-                pickupDate.value &&
-                returnDate.value
-            ) {
-
-                returnDate.min =
-                    pickupDate.value;
-
-                calculatePrice();
-
-            }
-
-        }
-    );
 
 </script>
 

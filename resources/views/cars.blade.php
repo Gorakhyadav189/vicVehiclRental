@@ -11,21 +11,27 @@
 
 
     <form action="{{ route('cars.index') }}" method="GET">
-
         <div class="vehicle-filter-box">
-
             <div class="filter-grid">
+                <div class="filter-field">
+                    <label for="keyword">Keyword</label>
+                    <input
+                        id="keyword"
+                        type="search"
+                        name="keyword"
+                        value="{{ request('keyword') }}"
+                        placeholder="Name, brand or model"
+                    >
+                </div>
 
                 <div class="filter-field">
-                    <label>Vehicle Type</label>
-
-                    <select name="type">
+                    <label for="vehicle_type">Vehicle Type</label>
+                    <select id="vehicle_type" name="vehicle_type">
                         <option value="">All Vehicles</option>
-
                         @foreach($vehicleTypes as $type)
                             <option
                                 value="{{ $type }}"
-                                @selected(request('type') == $type)
+                                @selected(request('vehicle_type', request('type')) === $type)
                             >
                                 {{ ucfirst($type) }}
                             </option>
@@ -33,35 +39,14 @@
                     </select>
                 </div>
 
-
                 <div class="filter-field">
-                    <label>Transmission</label>
-
-                    <select name="transmission">
-                        <option value="">All Transmissions</option>
-
-                        @foreach($transmissions as $transmission)
-                            <option
-                                value="{{ $transmission }}"
-                                @selected(request('transmission') == $transmission)
-                            >
-                                {{ ucfirst($transmission) }}
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
-
-
-                <div class="filter-field">
-                    <label>Fuel Type</label>
-
-                    <select name="fuel_type">
+                    <label for="fuel_type">Fuel Type</label>
+                    <select id="fuel_type" name="fuel_type">
                         <option value="">All Fuel Types</option>
-
                         @foreach($fuelTypes as $fuelType)
                             <option
                                 value="{{ $fuelType }}"
-                                @selected(request('fuel_type') == $fuelType)
+                                @selected(request('fuel_type') === $fuelType)
                             >
                                 {{ ucfirst($fuelType) }}
                             </option>
@@ -69,76 +54,161 @@
                     </select>
                 </div>
 
+                <div class="filter-field">
+                    <label for="transmission">Transmission</label>
+                    <select id="transmission" name="transmission">
+                        <option value="">All Transmissions</option>
+                        @foreach($transmissions as $transmission)
+                            <option
+                                value="{{ $transmission }}"
+                                @selected(request('transmission') === $transmission)
+                            >
+                                {{ ucfirst($transmission) }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
 
                 <div class="filter-field">
-                    <label>Sort By</label>
+                    <label for="min_price">Minimum Price per Day</label>
+                    <input
+                        id="min_price"
+                        type="number"
+                        name="min_price"
+                        min="0"
+                        step="0.01"
+                        value="{{ request('min_price') }}"
+                    >
+                </div>
 
-                    <select name="sort">
-                        <option value="">Latest</option>
+                <div class="filter-field">
+                    <label for="max_price">Maximum Price per Day</label>
+                    <input
+                        id="max_price"
+                        type="number"
+                        name="max_price"
+                        min="0"
+                        step="0.01"
+                        value="{{ request('max_price') }}"
+                    >
+                </div>
 
-                        <option
-                            value="low_to_high"
-                            @selected(request('sort') == 'low_to_high')
-                        >
+                <div class="filter-field">
+                    <label for="seats">Seats</label>
+                    <input
+                        id="seats"
+                        type="number"
+                        name="seats"
+                        min="1"
+                        step="1"
+                        value="{{ request('seats') }}"
+                    >
+                </div>
+
+                <div class="filter-field">
+                    <label for="pickup_date">Pickup Date</label>
+                    <input
+                        id="pickup_date"
+                        type="date"
+                        name="pickup_date"
+                        value="{{ request('pickup_date') }}"
+                    >
+                </div>
+
+                <div class="filter-field">
+                    <label for="drop_date">Drop Date</label>
+                    <input
+                        id="drop_date"
+                        type="date"
+                        name="drop_date"
+                        value="{{ request('drop_date') }}"
+                    >
+                </div>
+
+                <div class="filter-field">
+                    <label for="sort">Sort By</label>
+                    <select id="sort" name="sort">
+                        <option value="newest" @selected(request('sort', 'newest') === 'newest')>
+                            Newest
+                        </option>
+                        <option value="low_to_high" @selected(request('sort') === 'low_to_high')>
                             Price: Low to High
                         </option>
-
-                        <option
-                            value="high_to_low"
-                            @selected(request('sort') == 'high_to_low')
-                        >
+                        <option value="high_to_low" @selected(request('sort') === 'high_to_low')>
                             Price: High to Low
                         </option>
                     </select>
                 </div>
-
             </div>
 
-
             <div class="filter-buttons">
-
-                <button
-                    type="submit"
-                    class="search-filter-btn"
-                >
+                <button type="submit" class="search-filter-btn">
                     <i class="fa-solid fa-magnifying-glass"></i>
                     Search Vehicles
                 </button>
 
-                <a
-                    href="{{ route('cars.index') }}"
-                    class="clear-filter-btn"
-                >
+                <a href="{{ route('cars.index') }}" class="clear-filter-btn">
                     Clear Filters
                 </a>
-
             </div>
-
         </div>
-
     </form>
 
-
-    @if(request()->hasAny(['type', 'transmission', 'fuel_type', 'sort']))
-
-        <div class="active-filters">
-
-            <strong>Active Filters:</strong>
-
-            @if(request('type'))
-                Type: {{ ucfirst(request('type')) }}
-            @endif
-
-            @if(request('transmission'))
-                | Transmission: {{ ucfirst(request('transmission')) }}
-            @endif
-
-            @if(request('fuel_type'))
-                | Fuel: {{ ucfirst(request('fuel_type')) }}
-            @endif
-
+    @if($errors->any())
+        <div class="filter-errors" role="alert">
+            @foreach($errors->all() as $error)
+                <p>{{ $error }}</p>
+            @endforeach
         </div>
+    @endif
 
+    @if(request()->hasAny([
+        'keyword',
+        'vehicle_type',
+        'type',
+        'fuel_type',
+        'transmission',
+        'min_price',
+        'max_price',
+        'seats',
+        'pickup_date',
+        'drop_date',
+        'sort',
+    ]))
+        <div class="active-filters">
+            <strong>Active Filters:</strong>
+            @if(request('keyword'))
+                <span>Keyword: {{ request('keyword') }}</span>
+            @endif
+            @if(request('vehicle_type', request('type')))
+                <span>Type: {{ ucfirst(request('vehicle_type', request('type'))) }}</span>
+            @endif
+            @if(request('fuel_type'))
+                <span>Fuel: {{ ucfirst(request('fuel_type')) }}</span>
+            @endif
+            @if(request('transmission'))
+                <span>Transmission: {{ ucfirst(request('transmission')) }}</span>
+            @endif
+            @if(request('min_price'))
+                <span>Min/day: ₹{{ request('min_price') }}</span>
+            @endif
+            @if(request('max_price'))
+                <span>Max/day: ₹{{ request('max_price') }}</span>
+            @endif
+            @if(request('seats'))
+                <span>Seats: {{ request('seats') }}</span>
+            @endif
+            @if(request('pickup_date') && request('drop_date'))
+                <span>
+                    Dates: {{ request('pickup_date') }} to {{ request('drop_date') }}
+                </span>
+            @endif
+            @if(request('sort') && request('sort') !== 'newest')
+                <span>
+                    Sort: {{ request('sort') === 'low_to_high' ? 'Price: Low to High' : 'Price: High to Low' }}
+                </span>
+            @endif
+        </div>
     @endif
 
 
@@ -184,6 +254,16 @@
                         <p class="vehicle-model">
                             {{ $car->brand }} {{ $car->model }}
                         </p>
+
+                        @if($car->approved_reviews_count > 0)
+                            <div class="vehicle-rating" aria-label="Average rating {{ number_format($car->approved_reviews_avg_rating, 1) }} out of 5">
+                                <i class="fa-solid fa-star"></i>
+                                {{ number_format($car->approved_reviews_avg_rating, 1) }}
+                                <span class="vehicle-rating-count">
+                                    ({{ $car->approved_reviews_count }} {{ $car->approved_reviews_count === 1 ? 'review' : 'reviews' }})
+                                </span>
+                            </div>
+                        @endif
 
 
                         <div class="vehicle-tags">

@@ -9,7 +9,7 @@ class StripeService
      */
     public function createCheckoutSession($booking)
     {
-        $secretKey = env('STRIPE_SECRET_KEY');
+        $secretKey = config('services.stripe.secret');
 
         // Check Stripe secret key
         if (empty($secretKey)) {
@@ -245,7 +245,7 @@ class StripeService
      */
     public function retrieveCheckoutSession($sessionId)
     {
-        $secretKey = env('STRIPE_SECRET_KEY');
+        $secretKey = config('services.stripe.secret');
 
         // Check Stripe secret key
         if (empty($secretKey)) {
@@ -384,7 +384,7 @@ class StripeService
      */
     public function createRefund($paymentIntentId, $amount = null)
     {
-        $secretKey = env('STRIPE_SECRET_KEY');
+        $secretKey = config('services.stripe.secret');
 
         if (!$secretKey) {
             throw new \Exception(

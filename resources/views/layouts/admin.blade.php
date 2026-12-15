@@ -737,6 +737,33 @@
 
             </li>
 
+            <li>
+
+                <a href="{{ route('admin.coupons.index') }}">
+
+                    <i class="fa-solid fa-ticket"></i>
+
+                    <span>
+                        Coupons
+                    </span>
+
+                </a>
+
+            </li>
+
+            <li>
+
+                <a href="{{ route('admin.reviews.index') }}">
+
+                    <i class="fa-solid fa-star"></i>
+
+                    <span>
+                        Reviews
+                    </span>
+
+                </a>
+
+            </li>
 
             <li>
 

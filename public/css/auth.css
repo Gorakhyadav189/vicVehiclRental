@@ -633,6 +633,29 @@ a {
     border-color: #e53935;
 }
 
+.auth-message {
+    padding: 9px 11px;
+    border-radius: 6px;
+    margin-bottom: 10px;
+    font-size: 7px;
+    line-height: 1.5;
+}
+
+.auth-message.success {
+    background: #eafaf0;
+    color: #15803d;
+}
+
+.auth-message.error {
+    background: #fff0f0;
+    color: #bd2828;
+}
+
+.auth-text-link {
+    color: #f4512a;
+    font-size: 7px;
+}
+
 
 /* =========================================
    RESPONSIVE
